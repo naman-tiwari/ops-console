@@ -1,0 +1,16 @@
+# One command runs the whole system: docker compose up --build
+#   incident-api : my Incident Tracker API, built directly from its GitHub repo
+#   console      : this dashboard, pointed at it
+services:
+  incident-api:
+    build: https://github.com/naman-tiwari/incident-tracker-api.git
+    ports:
+      - "8000:8000"
+  console:
+    build: .
+    ports:
+      - "8100:8100"
+    environment:
+      - INCIDENT_API_URL=http://incident-api:8000
+    depends_on:
+      - incident-api

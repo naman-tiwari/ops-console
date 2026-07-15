@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ops Console</title>
+<style>
+  :root{--navy:#16233F;--deep:#0B1226;--teal:#12A5A3;--ok:#2BC17C;--warn:#F2C46D;--crit:#F26D6D;
+        --card:#141D33;--hair:#232D45;--ink:#E8ECF3;--muted:#8A94A6;
+        --mono:ui-monospace,'SF Mono',Menlo,monospace;--sans:system-ui,-apple-system,sans-serif}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--deep);color:var(--ink);font-family:var(--sans);min-height:100vh;padding:28px}
+  .wrap{max-width:1000px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px;flex-wrap:wrap;gap:10px}
+  h1{font-size:1.2rem;font-weight:700;letter-spacing:-.01em}
+  h1 span{color:var(--teal)}
+  .meta{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .meta b{color:var(--teal)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:22px}
+  .card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:18px}
+  .lab{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .num{font-size:2rem;font-weight:800;line-height:1}
+  .health-HEALTHY{color:var(--ok)}.health-WATCH{color:var(--warn)}
+  .health-DEGRADED{color:var(--warn)}.health-CRITICAL{color:var(--crit)}
+  .sev-row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+  .sev{font-family:var(--mono);font-size:12px;padding:3px 10px;border-radius:20px;border:1px solid var(--hair)}
+  .sev b{margin-left:4px}
+  .s1{color:var(--crit)}.s2{color:var(--warn)}.s3{color:var(--teal)}.s4{color:var(--muted)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+  th,td{padding:11px 14px;text-align:left;font-size:13.5px}
+  th{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--hair)}
+  tr+tr td{border-top:1px solid var(--hair)}
+  .pill{font-family:var(--mono);font-size:11px;padding:2px 9px;border-radius:20px}
+  .p-OPEN{background:rgba(242,109,109,.14);color:var(--crit)}
+  .p-INVESTIGATING{background:rgba(242,196,109,.14);color:var(--warn)}
+  .p-RESOLVED{background:rgba(43,193,124,.14);color:var(--ok)}
+  .svc{font-family:var(--mono);font-size:12.5px;color:var(--teal)}
+  footer{margin-top:18px;font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:center}
+  .demo-badge{background:rgba(242,196,109,.14);color:var(--warn);font-family:var(--mono);font-size:11px;padding:3px 10px;border-radius:20px;margin-left:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Ops <span>Console</span><span id="demoBadge"></span></h1>
+    <div class="meta">refreshed <b id="ts">—</b> · auto-refresh 10s</div>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="lab">System health</div><div class="num" id="health">—</div></div>
+    <div class="card"><div class="lab">Open incidents</div><div class="num" id="open">—</div>
+      <div class="sev-row" id="sevRow"></div></div>
+    <div class="card"><div class="lab">Resolved</div><div class="num" id="resolved">—</div></div>
+    <div class="card"><div class="lab">Oldest open</div><div class="num" id="oldest">—</div></div>
+  </div>
+
+  <table>
+    <thead><tr><th>Sev</th><th>Incident</th><th>Service</th><th>Status</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="4" style="color:var(--muted)">Loading…</td></tr></tbody>
+  </table>
+
+  <footer id="src">connecting…</footer>
+</div>
+
+<script>
+  function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+  function fmtAge(m){ if(m<60) return Math.round(m)+'m'; if(m<1440) return (m/60).toFixed(1)+'h'; return (m/1440).toFixed(1)+'d'; }
+
+  async function refresh(){
+    try{
+      var r = await fetch('/api/summary'); var d = await r.json();
+      document.getElementById('ts').textContent = new Date(d.generated_at).toLocaleTimeString();
+      var h = document.getElementById('health'); h.textContent = d.health; h.className = 'num health-' + d.health;
+      document.getElementById('open').textContent = d.open;
+      document.getElementById('resolved').textContent = d.resolved;
+      document.getElementById('oldest').textContent = d.open ? fmtAge(d.oldest_open_minutes) : '—';
+      var sevMap = {SEV1:'s1',SEV2:'s2',SEV3:'s3',SEV4:'s4'};
+      document.getElementById('sevRow').innerHTML = Object.keys(sevMap)
+        .filter(function(k){ return d.by_severity[k] > 0; })
+        .map(function(k){ return '<span class="sev '+sevMap[k]+'">'+k+'<b>'+d.by_severity[k]+'</b></span>'; })
+        .join('') || '<span class="sev s4">none open</span>';
+      document.getElementById('rows').innerHTML = d.incidents.map(function(i){
+        return '<tr><td class="'+(sevMap[i.severity]||'s4')+'">'+esc(i.severity)+'</td>'+
+               '<td>'+esc(i.title)+'</td>'+
+               '<td class="svc">'+esc(i.service)+'</td>'+
+               '<td><span class="pill p-'+esc(i.status)+'">'+esc(i.status)+'</span></td></tr>';
+      }).join('') || '<tr><td colspan="4" style="color:var(--muted)">No incidents 🎉</td></tr>';
+      document.getElementById('src').textContent = 'source: ' + d.source + ' · upstream: ' + d.upstream;
+      document.getElementById('demoBadge').innerHTML = d.source === 'demo' ? '<span class="demo-badge">DEMO DATA</span>' : '';
+    }catch(e){
+      document.getElementById('src').textContent = 'console API unreachable — retrying…';
+    }
+  }
+  refresh();
+  setInterval(refresh, 10000);
+</script>
+</body>
+</html>
